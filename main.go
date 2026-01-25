@@ -25,5 +25,15 @@ func main() {
 
 	router := openapi.NewRouter(DefaultAPIController)
 
-	log.Fatal(http.ListenAndServe(":8080", router))
+	// Serve Swagger UI static files
+	http.Handle("/swagger/", http.StripPrefix("/swagger/", http.FileServer(http.Dir("static"))))
+	// Serve openapi.yaml
+	http.HandleFunc("/openapi.yaml", func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFile(w, r, "openapi.yaml")
+	})
+
+	// Mount API router
+	http.Handle("/", router)
+
+	log.Fatal(http.ListenAndServe(":8080", nil))
 }
