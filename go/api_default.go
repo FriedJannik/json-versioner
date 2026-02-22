@@ -20,7 +20,7 @@ import (
 
 // DefaultAPIController binds http requests to an api service and writes the service results to the http response
 type DefaultAPIController struct {
-	service DefaultAPIServicer
+	service      DefaultAPIServicer
 	errorHandler ErrorHandler
 }
 
@@ -143,8 +143,6 @@ func (c *DefaultAPIController) OrderedRoutes() []Route {
 		},
 	}
 }
-
-
 
 // DescriptionGet - Returns the self-describing information of a network resource (ServiceDescription)
 func (c *DefaultAPIController) DescriptionGet(w http.ResponseWriter, r *http.Request) {

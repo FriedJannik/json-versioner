@@ -16,9 +16,9 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/FriedJannik/json-versioner/go/persistence"
 	inmemory "github.com/FriedJannik/json-versioner/go/persistence/InMemory"
 	inmemoryerrs "github.com/FriedJannik/json-versioner/go/persistence/InMemory/errs"
-	"github.com/FriedJannik/json-versioner/go/persistence"
 )
 
 // DefaultAPIService is a service that implements the logic for the DefaultAPIServicer
