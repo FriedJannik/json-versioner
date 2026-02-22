@@ -23,17 +23,25 @@ func main() {
 	DefaultAPIService := openapi.NewDefaultAPIService()
 	DefaultAPIController := openapi.NewDefaultAPIController(DefaultAPIService)
 
+	// Use the generated gorilla/mux router
 	router := openapi.NewRouter(DefaultAPIController)
 
-	// Serve Swagger UI static files
-	http.Handle("/swagger/", http.StripPrefix("/swagger/", http.FileServer(http.Dir("static"))))
-	// Serve openapi.yaml
-	http.HandleFunc("/openapi.yaml", func(w http.ResponseWriter, r *http.Request) {
+	// Serve Swagger UI static files at /swagger/
+	router.PathPrefix("/swagger/").Handler(http.StripPrefix("/swagger/", http.FileServer(http.Dir("static"))))
+
+	// Serve openapi.yaml at /openapi.yaml
+	router.HandleFunc("/openapi.yaml", func(w http.ResponseWriter, r *http.Request) {
 		http.ServeFile(w, r, "openapi.yaml")
 	})
 
-	// Mount API router
-	http.Handle("/", router)
+	// Redirect /swagger to /swagger/index.html
+	router.HandleFunc("/swagger", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/swagger/index.html", http.StatusMovedPermanently)
+	})
 
-	log.Fatal(http.ListenAndServe(":8080", nil))
+	// Redirect / to /swagger
+	router.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/swagger/index.html", http.StatusMovedPermanently)
+	})
+	log.Fatal(http.ListenAndServe(":8080", router))
 }
