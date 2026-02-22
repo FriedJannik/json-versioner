@@ -12,34 +12,302 @@ package openapi
 
 import (
 	"context"
-	"net/http"
 	"errors"
+	"fmt"
+	"net/http"
+
+	inmemory "github.com/FriedJannik/json-versioner/go/persistence/InMemory"
+	inmemoryerrs "github.com/FriedJannik/json-versioner/go/persistence/InMemory/errs"
+	"github.com/FriedJannik/json-versioner/go/persistence"
 )
 
 // DefaultAPIService is a service that implements the logic for the DefaultAPIServicer
 // This service should implement the business logic for every endpoint for the DefaultAPI API.
 // Include any external packages or services that will be required by this service.
 type DefaultAPIService struct {
+	backend persistence.IBackend
 }
 
 // NewDefaultAPIService creates a default api service
 func NewDefaultAPIService() *DefaultAPIService {
-	return &DefaultAPIService{}
+	return &DefaultAPIService{backend: inmemory.NewInMemoryBackend()}
 }
 
-// ApiV3DescriptionGet - Returns the self-describing information of a network resource (ServiceDescription)
-func (s *DefaultAPIService) ApiV3DescriptionGet(ctx context.Context) (ImplResponse, error) {
-	// TODO - update ApiV3DescriptionGet with the required logic for this service method.
-	// Add api_default_service.go to the .openapi-generator-ignore to avoid overwriting this service implementation when updating open api generation.
+// DescriptionGet - Returns the self-describing information of a network resource (ServiceDescription)
+func (s *DefaultAPIService) DescriptionGet(ctx context.Context) (ImplResponse, error) {
+	_ = ctx
 
-	// TODO: Uncomment the next line to return response Response(200, map[string]interface{}{}) or use other options such as http.Ok ...
-	// return Response(200, map[string]interface{}{}), nil
+	return Response(http.StatusOK, map[string]any{
+		"name":        "JSON Versioner API",
+		"version":     "1.0.0",
+		"description": "API for JSON Versioner service",
+		"endpoints": []string{
+			"GET /description",
+			"POST /initial/{identifier}",
+			"PUT /update/{identifier}",
+			"GET /retrieve/{identifier}/{version}",
+			"GET /retrieve/{identifier}/versions",
+			"DELETE /delete/{identifier}",
+			"GET /archive/{identifier}",
+		},
+	}), nil
+}
 
-	// TODO: Uncomment the next line to return response Response(400, string{}) or use other options such as http.Ok ...
-	// return Response(400, string{}), nil
+// InitialIdentifierPost - Creates the initial version of a JSON document
+func (s *DefaultAPIService) InitialIdentifierPost(ctx context.Context, identifier string, body map[string]interface{}) (ImplResponse, error) {
+	_ = ctx
 
-	// TODO: Uncomment the next line to return response Response(422, string{}) or use other options such as http.Ok ...
-	// return Response(422, string{}), nil
+	if identifier == "" {
+		return Response(http.StatusBadRequest, nil), errors.New("identifier must not be empty")
+	}
+	if body == nil {
+		return Response(http.StatusBadRequest, nil), errors.New("request body must not be empty")
+	}
 
-	return Response(http.StatusNotImplemented, nil), errors.New("ApiV3DescriptionGet method not implemented")
+	document, author, message, err := extractWritePayload(body, "initial version")
+	if err != nil {
+		return Response(http.StatusBadRequest, nil), err
+	}
+
+	if err := s.backend.CreateNewDocument(identifier, document, author, message); err != nil {
+		if inmemoryerrs.IsErrDuplicate(err) {
+			return Response(http.StatusConflict, nil), err
+		}
+
+		return Response(http.StatusBadRequest, nil), err
+	}
+
+	versions, err := s.backend.GetActiveVersionList(identifier)
+	if err != nil {
+		return mapBackendError(err)
+	}
+
+	return Response(http.StatusCreated, map[string]any{
+		"identifier": identifier,
+		"document":   document,
+		"versions":   versions,
+	}), nil
+}
+
+// UpdateIdentifierPut - Updates an existing JSON document, creating a new version
+func (s *DefaultAPIService) UpdateIdentifierPut(ctx context.Context, identifier string, body map[string]interface{}) (ImplResponse, error) {
+	_ = ctx
+
+	if identifier == "" {
+		return Response(http.StatusBadRequest, nil), errors.New("identifier must not be empty")
+	}
+	if body == nil {
+		return Response(http.StatusBadRequest, nil), errors.New("request body must not be empty")
+	}
+
+	document, author, message, err := extractWritePayload(body, "updated")
+	if err != nil {
+		return Response(http.StatusBadRequest, nil), err
+	}
+
+	if metadataBackend, ok := s.backend.(*inmemory.InMemoryBackend); ok {
+		err = metadataBackend.StoreNewVersionWithMetadata(identifier, document, author, message)
+	} else {
+		err = s.backend.StoreNewVersion(identifier, document)
+	}
+	if err != nil {
+		return mapBackendError(err)
+	}
+
+	versions, err := s.backend.GetActiveVersionList(identifier)
+	if err != nil {
+		return mapBackendError(err)
+	}
+
+	return Response(http.StatusOK, map[string]any{
+		"identifier": identifier,
+		"document":   document,
+		"versions":   versions,
+	}), nil
+}
+
+// RetrieveIdentifierVersionGet - Retrieves a specific version of a JSON document
+func (s *DefaultAPIService) RetrieveIdentifierVersionGet(ctx context.Context, identifier string, version string) (ImplResponse, error) {
+	_ = ctx
+
+	if identifier == "" {
+		return Response(http.StatusBadRequest, nil), errors.New("identifier must not be empty")
+	}
+	if version == "" {
+		return Response(http.StatusBadRequest, nil), errors.New("version must not be empty")
+	}
+
+	metadataList, err := s.backend.GetActiveVersionList(identifier)
+	if err != nil {
+		return mapBackendError(err)
+	}
+
+	var metadataFound any
+	for _, metadata := range metadataList {
+		if metadata.VersionID == version {
+			metadataFound = metadata
+			break
+		}
+	}
+
+	if metadataFound == nil {
+		return Response(http.StatusNotFound, nil), fmt.Errorf("NOT FOUND: version '%s' for identifier '%s' does not exist", version, identifier)
+	}
+
+	document, found := s.getActiveDocumentByVersionID(identifier, version)
+	if !found {
+		return Response(http.StatusNotFound, nil), fmt.Errorf("NOT FOUND: version '%s' for identifier '%s' does not exist", version, identifier)
+	}
+
+	return Response(http.StatusOK, map[string]any{
+		"identifier": identifier,
+		"version":    version,
+		"metadata":   metadataFound,
+		"document":   document,
+	}), nil
+}
+
+// RetrieveIdentifierVersionsGet - Retrieves all versions Identifiers of a JSON document
+func (s *DefaultAPIService) RetrieveIdentifierVersionsGet(ctx context.Context, identifier string) (ImplResponse, error) {
+	_ = ctx
+
+	if identifier == "" {
+		return Response(http.StatusBadRequest, nil), errors.New("identifier must not be empty")
+	}
+
+	versions, err := s.backend.GetActiveVersionList(identifier)
+	if err != nil {
+		return mapBackendError(err)
+	}
+
+	return Response(http.StatusOK, versions), nil
+}
+
+// DeleteIdentifierDelete - Marks a JSON document as deleted - changes ID to ID-DELETED and retains all versions -&gt; only via archive endpoint accessible
+func (s *DefaultAPIService) DeleteIdentifierDelete(ctx context.Context, identifier string) (ImplResponse, error) {
+	_ = ctx
+
+	if identifier == "" {
+		return Response(http.StatusBadRequest, nil), errors.New("identifier must not be empty")
+	}
+
+	versions, err := s.backend.GetActiveVersionList(identifier)
+	if err != nil {
+		return mapBackendError(err)
+	}
+	if len(versions) == 0 {
+		return Response(http.StatusNotFound, nil), fmt.Errorf("NOT FOUND: Object with identifier '%s' does not exist", identifier)
+	}
+
+	latestVersionID := versions[len(versions)-1].VersionID
+	if err := s.backend.MarkVersionAsDeleted(identifier, latestVersionID); err != nil {
+		return mapBackendError(err)
+	}
+
+	return Response(http.StatusOK, map[string]any{
+		"identifier": identifier,
+		"status":     "deleted",
+	}), nil
+}
+
+// ArchiveIdentifierGet - Retrieves the archived JSON document including all its versions
+func (s *DefaultAPIService) ArchiveIdentifierGet(ctx context.Context, identifier string) (ImplResponse, error) {
+	_ = ctx
+
+	if identifier == "" {
+		return Response(http.StatusBadRequest, nil), errors.New("identifier must not be empty")
+	}
+
+	metadata, err := s.backend.GetArchivedVersions(identifier)
+	if err != nil {
+		return mapBackendError(err)
+	}
+
+	versions, err := s.backend.GetAllArchivedVersions(identifier)
+	if err != nil {
+		return mapBackendError(err)
+	}
+
+	payload := make([]map[string]any, 0, len(metadata))
+	for i, m := range metadata {
+		entry := map[string]any{"metadata": m}
+		if i < len(versions) {
+			entry["document"] = versions[i]
+		}
+		payload = append(payload, entry)
+	}
+
+	return Response(http.StatusOK, map[string]any{
+		"identifier": identifier,
+		"versions":   payload,
+	}), nil
+}
+
+func mapBackendError(err error) (ImplResponse, error) {
+	if err == nil {
+		return Response(http.StatusOK, nil), nil
+	}
+
+	if inmemoryerrs.IsErrNotFound(err) {
+		return Response(http.StatusNotFound, nil), err
+	}
+	if inmemoryerrs.IsErrDuplicate(err) {
+		return Response(http.StatusConflict, nil), err
+	}
+
+	return Response(http.StatusBadRequest, nil), err
+}
+
+func (s *DefaultAPIService) getActiveDocumentByVersionID(identifier string, versionID string) (any, bool) {
+	backend, ok := s.backend.(*inmemory.InMemoryBackend)
+	if !ok {
+		return nil, false
+	}
+
+	byVersionID, ok := backend.VersionContents[identifier]
+	if !ok {
+		return nil, false
+	}
+
+	document, ok := byVersionID[versionID]
+	if !ok {
+		return nil, false
+	}
+
+	return document, true
+}
+
+func extractWritePayload(body map[string]interface{}, defaultMessage string) (any, string, string, error) {
+	author := "api"
+	message := defaultMessage
+
+	if rawAuthor, exists := body["author"]; exists {
+		authorString, ok := rawAuthor.(string)
+		if !ok {
+			return nil, "", "", errors.New("author must be a string")
+		}
+		if authorString != "" {
+			author = authorString
+		}
+	}
+
+	if rawMessage, exists := body["message"]; exists {
+		messageString, ok := rawMessage.(string)
+		if !ok {
+			return nil, "", "", errors.New("message must be a string")
+		}
+		if messageString != "" {
+			message = messageString
+		}
+	}
+
+	if document, exists := body["document"]; exists {
+		if document == nil {
+			return nil, "", "", errors.New("document must not be null")
+		}
+
+		return document, author, message, nil
+	}
+
+	return body, author, message, nil
 }

@@ -11,8 +11,11 @@
 package openapi
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
+
+	"github.com/gorilla/mux"
 )
 
 // DefaultAPIController binds http requests to an api service and writes the service results to the http response
@@ -48,11 +51,47 @@ func NewDefaultAPIController(s DefaultAPIServicer, opts ...DefaultAPIOption) *De
 // Routes returns all the api routes for the DefaultAPIController
 func (c *DefaultAPIController) Routes() Routes {
 	return Routes{
-		"ApiV3DescriptionGet": Route{
-			"ApiV3DescriptionGet",
+		"DescriptionGet": Route{
+			"DescriptionGet",
 			strings.ToUpper("Get"),
-			"/api/v3/description",
-			c.ApiV3DescriptionGet,
+			"/description",
+			c.DescriptionGet,
+		},
+		"InitialIdentifierPost": Route{
+			"InitialIdentifierPost",
+			strings.ToUpper("Post"),
+			"/initial/{identifier}",
+			c.InitialIdentifierPost,
+		},
+		"UpdateIdentifierPut": Route{
+			"UpdateIdentifierPut",
+			strings.ToUpper("Put"),
+			"/update/{identifier}",
+			c.UpdateIdentifierPut,
+		},
+		"RetrieveIdentifierVersionGet": Route{
+			"RetrieveIdentifierVersionGet",
+			strings.ToUpper("Get"),
+			"/retrieve/{identifier}/{version}",
+			c.RetrieveIdentifierVersionGet,
+		},
+		"RetrieveIdentifierVersionsGet": Route{
+			"RetrieveIdentifierVersionsGet",
+			strings.ToUpper("Get"),
+			"/retrieve/{identifier}/versions",
+			c.RetrieveIdentifierVersionsGet,
+		},
+		"DeleteIdentifierDelete": Route{
+			"DeleteIdentifierDelete",
+			strings.ToUpper("Delete"),
+			"/delete/{identifier}",
+			c.DeleteIdentifierDelete,
+		},
+		"ArchiveIdentifierGet": Route{
+			"ArchiveIdentifierGet",
+			strings.ToUpper("Get"),
+			"/archive/{identifier}",
+			c.ArchiveIdentifierGet,
 		},
 	}
 }
@@ -61,19 +100,182 @@ func (c *DefaultAPIController) Routes() Routes {
 func (c *DefaultAPIController) OrderedRoutes() []Route {
 	return []Route{
 		Route{
-			"ApiV3DescriptionGet",
+			"DescriptionGet",
 			strings.ToUpper("Get"),
-			"/api/v3/description",
-			c.ApiV3DescriptionGet,
+			"/description",
+			c.DescriptionGet,
+		},
+		Route{
+			"InitialIdentifierPost",
+			strings.ToUpper("Post"),
+			"/initial/{identifier}",
+			c.InitialIdentifierPost,
+		},
+		Route{
+			"UpdateIdentifierPut",
+			strings.ToUpper("Put"),
+			"/update/{identifier}",
+			c.UpdateIdentifierPut,
+		},
+		Route{
+			"RetrieveIdentifierVersionsGet",
+			strings.ToUpper("Get"),
+			"/retrieve/{identifier}/versions",
+			c.RetrieveIdentifierVersionsGet,
+		},
+		Route{
+			"RetrieveIdentifierVersionGet",
+			strings.ToUpper("Get"),
+			"/retrieve/{identifier}/{version}",
+			c.RetrieveIdentifierVersionGet,
+		},
+		Route{
+			"DeleteIdentifierDelete",
+			strings.ToUpper("Delete"),
+			"/delete/{identifier}",
+			c.DeleteIdentifierDelete,
+		},
+		Route{
+			"ArchiveIdentifierGet",
+			strings.ToUpper("Get"),
+			"/archive/{identifier}",
+			c.ArchiveIdentifierGet,
 		},
 	}
 }
 
 
 
-// ApiV3DescriptionGet - Returns the self-describing information of a network resource (ServiceDescription)
-func (c *DefaultAPIController) ApiV3DescriptionGet(w http.ResponseWriter, r *http.Request) {
-	result, err := c.service.ApiV3DescriptionGet(r.Context())
+// DescriptionGet - Returns the self-describing information of a network resource (ServiceDescription)
+func (c *DefaultAPIController) DescriptionGet(w http.ResponseWriter, r *http.Request) {
+	result, err := c.service.DescriptionGet(r.Context())
+	// If an error occurred, encode the error with the status code
+	if err != nil {
+		c.errorHandler(w, r, err, &result)
+		return
+	}
+	// If no error, encode the body and the result code
+	_ = EncodeJSONResponse(result.Body, &result.Code, w)
+}
+
+// InitialIdentifierPost - Creates the initial version of a JSON document
+func (c *DefaultAPIController) InitialIdentifierPost(w http.ResponseWriter, r *http.Request) {
+	params := mux.Vars(r)
+	identifierParam := params["identifier"]
+	if identifierParam == "" {
+		c.errorHandler(w, r, &RequiredError{"identifier"}, nil)
+		return
+	}
+	var bodyParam map[string]interface{}
+	d := json.NewDecoder(r.Body)
+	d.DisallowUnknownFields()
+	if err := d.Decode(&bodyParam); err != nil {
+		c.errorHandler(w, r, &ParsingError{Err: err}, nil)
+		return
+	}
+	result, err := c.service.InitialIdentifierPost(r.Context(), identifierParam, bodyParam)
+	// If an error occurred, encode the error with the status code
+	if err != nil {
+		c.errorHandler(w, r, err, &result)
+		return
+	}
+	// If no error, encode the body and the result code
+	_ = EncodeJSONResponse(result.Body, &result.Code, w)
+}
+
+// UpdateIdentifierPut - Updates an existing JSON document, creating a new version
+func (c *DefaultAPIController) UpdateIdentifierPut(w http.ResponseWriter, r *http.Request) {
+	params := mux.Vars(r)
+	identifierParam := params["identifier"]
+	if identifierParam == "" {
+		c.errorHandler(w, r, &RequiredError{"identifier"}, nil)
+		return
+	}
+	var bodyParam map[string]interface{}
+	d := json.NewDecoder(r.Body)
+	d.DisallowUnknownFields()
+	if err := d.Decode(&bodyParam); err != nil {
+		c.errorHandler(w, r, &ParsingError{Err: err}, nil)
+		return
+	}
+	result, err := c.service.UpdateIdentifierPut(r.Context(), identifierParam, bodyParam)
+	// If an error occurred, encode the error with the status code
+	if err != nil {
+		c.errorHandler(w, r, err, &result)
+		return
+	}
+	// If no error, encode the body and the result code
+	_ = EncodeJSONResponse(result.Body, &result.Code, w)
+}
+
+// RetrieveIdentifierVersionGet - Retrieves a specific version of a JSON document
+func (c *DefaultAPIController) RetrieveIdentifierVersionGet(w http.ResponseWriter, r *http.Request) {
+	params := mux.Vars(r)
+	identifierParam := params["identifier"]
+	if identifierParam == "" {
+		c.errorHandler(w, r, &RequiredError{"identifier"}, nil)
+		return
+	}
+	versionParam := params["version"]
+	if versionParam == "" {
+		c.errorHandler(w, r, &RequiredError{"version"}, nil)
+		return
+	}
+	result, err := c.service.RetrieveIdentifierVersionGet(r.Context(), identifierParam, versionParam)
+	// If an error occurred, encode the error with the status code
+	if err != nil {
+		c.errorHandler(w, r, err, &result)
+		return
+	}
+	// If no error, encode the body and the result code
+	_ = EncodeJSONResponse(result.Body, &result.Code, w)
+}
+
+// RetrieveIdentifierVersionsGet - Retrieves all versions Identifiers of a JSON document
+func (c *DefaultAPIController) RetrieveIdentifierVersionsGet(w http.ResponseWriter, r *http.Request) {
+	params := mux.Vars(r)
+	identifierParam := params["identifier"]
+	if identifierParam == "" {
+		c.errorHandler(w, r, &RequiredError{"identifier"}, nil)
+		return
+	}
+	result, err := c.service.RetrieveIdentifierVersionsGet(r.Context(), identifierParam)
+	// If an error occurred, encode the error with the status code
+	if err != nil {
+		c.errorHandler(w, r, err, &result)
+		return
+	}
+	// If no error, encode the body and the result code
+	_ = EncodeJSONResponse(result.Body, &result.Code, w)
+}
+
+// DeleteIdentifierDelete - Marks a JSON document as deleted - changes ID to ID-DELETED and retains all versions -> only via archive endpoint accessible
+func (c *DefaultAPIController) DeleteIdentifierDelete(w http.ResponseWriter, r *http.Request) {
+	params := mux.Vars(r)
+	identifierParam := params["identifier"]
+	if identifierParam == "" {
+		c.errorHandler(w, r, &RequiredError{"identifier"}, nil)
+		return
+	}
+	result, err := c.service.DeleteIdentifierDelete(r.Context(), identifierParam)
+	// If an error occurred, encode the error with the status code
+	if err != nil {
+		c.errorHandler(w, r, err, &result)
+		return
+	}
+	// If no error, encode the body and the result code
+	_ = EncodeJSONResponse(result.Body, &result.Code, w)
+}
+
+// ArchiveIdentifierGet - Retrieves the archived JSON document including all its versions
+func (c *DefaultAPIController) ArchiveIdentifierGet(w http.ResponseWriter, r *http.Request) {
+	params := mux.Vars(r)
+	identifierParam := params["identifier"]
+	if identifierParam == "" {
+		c.errorHandler(w, r, &RequiredError{"identifier"}, nil)
+		return
+	}
+	result, err := c.service.ArchiveIdentifierGet(r.Context(), identifierParam)
 	// If an error occurred, encode the error with the status code
 	if err != nil {
 		c.errorHandler(w, r, err, &result)

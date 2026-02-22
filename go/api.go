@@ -21,7 +21,13 @@ import (
 // The DefaultAPIRouter implementation should parse necessary information from the http request,
 // pass the data to a DefaultAPIServicer to perform the required actions, then write the service results to the http response.
 type DefaultAPIRouter interface { 
-	ApiV3DescriptionGet(http.ResponseWriter, *http.Request)
+	DescriptionGet(http.ResponseWriter, *http.Request)
+	InitialIdentifierPost(http.ResponseWriter, *http.Request)
+	UpdateIdentifierPut(http.ResponseWriter, *http.Request)
+	RetrieveIdentifierVersionGet(http.ResponseWriter, *http.Request)
+	RetrieveIdentifierVersionsGet(http.ResponseWriter, *http.Request)
+	DeleteIdentifierDelete(http.ResponseWriter, *http.Request)
+	ArchiveIdentifierGet(http.ResponseWriter, *http.Request)
 }
 
 
@@ -30,5 +36,11 @@ type DefaultAPIRouter interface {
 // while the service implementation can be ignored with the .openapi-generator-ignore file
 // and updated with the logic required for the API.
 type DefaultAPIServicer interface { 
-	ApiV3DescriptionGet(context.Context) (ImplResponse, error)
+	DescriptionGet(context.Context) (ImplResponse, error)
+	InitialIdentifierPost(context.Context, string, map[string]interface{}) (ImplResponse, error)
+	UpdateIdentifierPut(context.Context, string, map[string]interface{}) (ImplResponse, error)
+	RetrieveIdentifierVersionGet(context.Context, string, string) (ImplResponse, error)
+	RetrieveIdentifierVersionsGet(context.Context, string) (ImplResponse, error)
+	DeleteIdentifierDelete(context.Context, string) (ImplResponse, error)
+	ArchiveIdentifierGet(context.Context, string) (ImplResponse, error)
 }

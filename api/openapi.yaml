@@ -6,7 +6,7 @@ info:
 servers:
 - url: http://localhost:8080
 paths:
-  /api/v3/description:
+  /description:
     get:
       responses:
         "200":
@@ -29,5 +29,246 @@ paths:
                 type: string
           description: Unprocessable entity
       summary: Returns the self-describing information of a network resource (ServiceDescription)
+  /initial/{identifier}:
+    post:
+      parameters:
+      - description: Unique identifier for the JSON document
+        explode: false
+        in: path
+        name: identifier
+        required: true
+        schema:
+          type: string
+        style: simple
+      requestBody:
+        content:
+          application/json:
+            schema:
+              description: Either a plain JSON document or an object with `author`, `message` and `document`.
+              oneOf:
+              - $ref: '#/components/schemas/DocumentWriteRequest'
+              - type: object
+                additionalProperties: true
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                description: Created document details
+                type: object
+          description: Document created successfully
+        "400":
+          content:
+            application/json:
+              schema:
+                type: string
+          description: Bad request
+        "409":
+          content:
+            application/json:
+              schema:
+                type: string
+          description: Conflict - Document already exists
+      summary: Creates the initial version of a JSON document
+  /update/{identifier}:
+    put:
+      parameters:
+      - description: Unique identifier for the JSON document
+        explode: false
+        in: path
+        name: identifier
+        required: true
+        schema:
+          type: string
+        style: simple
+      requestBody:
+        content:
+          application/json:
+            schema:
+              description: Either a plain JSON document or an object with `author`, `message` and `document`.
+              oneOf:
+              - $ref: '#/components/schemas/DocumentWriteRequest'
+              - type: object
+                additionalProperties: true
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                description: Updated document details
+                type: object
+          description: Document updated successfully
+        "400":
+          content:
+            application/json:
+              schema:
+                type: string
+          description: Bad request
+        "404":
+          content:
+            application/json:
+              schema:
+                type: string
+          description: Not found - Document does not exist
+      summary: "Updates an existing JSON document, creating a new version"
+  /retrieve/{identifier}/{version}:
+    get:
+      parameters:
+      - description: Unique identifier for the JSON document
+        explode: false
+        in: path
+        name: identifier
+        required: true
+        schema:
+          type: string
+        style: simple
+      - description: Version identifier (VersionID) of the JSON document
+        explode: false
+        in: path
+        name: version
+        required: true
+        schema:
+          type: string
+        style: simple
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                description: Retrieved document details
+                type: object
+          description: Document retrieved successfully
+        "400":
+          content:
+            application/json:
+              schema:
+                type: string
+          description: Bad request
+        "404":
+          content:
+            application/json:
+              schema:
+                type: string
+          description: Not found - Document or version does not exist
+      summary: Retrieves a specific version of a JSON document
+  /retrieve/{identifier}/versions:
+    get:
+      parameters:
+      - description: Unique identifier for the JSON document
+        explode: false
+        in: path
+        name: identifier
+        required: true
+        schema:
+          type: string
+        style: simple
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                description: List of document versions
+                items:
+                  type: object
+                type: array
+          description: Versions retrieved successfully
+        "400":
+          content:
+            application/json:
+              schema:
+                type: string
+          description: Bad request
+        "404":
+          content:
+            application/json:
+              schema:
+                type: string
+          description: Not found - Document does not exist
+      summary: Retrieves all versions Identifiers of a JSON document
+  /delete/{identifier}:
+    delete:
+      parameters:
+      - description: Unique identifier for the JSON document
+        explode: false
+        in: path
+        name: identifier
+        required: true
+        schema:
+          type: string
+        style: simple
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                description: Deletion confirmation details
+                type: object
+          description: Document marked as deleted successfully
+        "400":
+          content:
+            application/json:
+              schema:
+                type: string
+          description: Bad request
+        "404":
+          content:
+            application/json:
+              schema:
+                type: string
+          description: Not found - Document does not exist
+      summary: Marks a JSON document as deleted - changes ID to ID-DELETED and retains
+        all versions -> only via archive endpoint accessible
+  /archive/{identifier}:
+    get:
+      parameters:
+      - description: Unique identifier for the JSON document
+        explode: false
+        in: path
+        name: identifier
+        required: true
+        schema:
+          type: string
+        style: simple
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                description: Archived document details
+                type: object
+          description: Archived document retrieved successfully
+        "400":
+          content:
+            application/json:
+              schema:
+                type: string
+          description: Bad request
+        "404":
+          content:
+            application/json:
+              schema:
+                type: string
+          description: Not found - Document does not exist
+      summary: Retrieves the archived JSON document including all its versions
 components:
-  schemas: {}
+  schemas:
+    DocumentWriteRequest:
+      additionalProperties: false
+      properties:
+        author:
+          description: Author of this change/version.
+          example: jannik
+          type: string
+        message:
+          description: Commit-like message for this version.
+          example: Fix typo in title
+          type: string
+        document:
+          additionalProperties: true
+          description: JSON document content for this version.
+          type: object
+      required:
+      - document
+      type: object
